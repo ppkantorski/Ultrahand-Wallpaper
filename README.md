@@ -1,4 +1,4 @@
-# Ultrahand Wallpaper
+# ☆ Ultrahand Wallpaper
 
 [![platform](https://img.shields.io/badge/platform-web-3b82f6)](https://ppkantorski.github.io/Ultrahand-Wallpaper/)
 [![PWA](https://img.shields.io/badge/PWA-installable-22ff66)](https://ppkantorski.github.io/Ultrahand-Wallpaper/)
