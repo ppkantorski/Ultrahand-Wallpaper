@@ -6,7 +6,7 @@
 //
 // .uaw format (little-endian), version 1
 //   header, 32 bytes:
-//     char[4] "UAW1"; u16 width (448); u16 height (720); u16 fpsNum; u16 fpsDen;
+//     char[4] "UAW1"; u16 width (448, or 672); u16 height (720, or 1080); u16 fpsNum; u16 fpsDen;
 //     u32 frameCount; u32 maxRecordBytes; u32 firstFrameOffset (32); u8 reserved[8]
 //   frame records, frameCount of them, each: u32 payloadBytes, then the payload:
 //     u8 kind:
@@ -24,12 +24,28 @@
 
 export const UAW_W = 448;
 export const UAW_H = 720;
-const W = UAW_W;
-const H = UAW_H;
-const BW = W / 4;
-const BH = H / 4;
-const NBLK = BW * BH;
-const BITMAP_BYTES = (NBLK + 7) >> 3;
+// The picture size of this encoder: 448x720, or 672x1080 (Switch 2 HiDPI). Set with
+// setUawSize() before an encoder is made.
+let W = UAW_W;
+let H = UAW_H;
+let BW = W / 4;
+let BH = H / 4;
+let NBLK = BW * BH;
+let BITMAP_BYTES = (NBLK + 7) >> 3;
+
+export function setUawSize(w: number, h: number) {
+  if (!((w === 448 && h === 720) || (w === 672 && h === 1080))) throw new Error(`unsupported .uaw size ${w}x${h}`);
+  W = w;
+  H = h;
+  BW = W / 4;
+  BH = H / 4;
+  NBLK = BW * BH;
+  BITMAP_BYTES = (NBLK + 7) >> 3;
+  shiftCols0 = new Float64Array(W);
+  shiftCols1 = new Float64Array(W);
+  shiftRows0 = new Float64Array(H);
+  shiftRows1 = new Float64Array(H);
+}
 
 export type UawStats = {
   frames: number;
@@ -150,7 +166,7 @@ export class UawEncoder {
   }
 
   /**
-   * Encodes one 448x720 RGB24 frame and returns its record (u32 length + payload).
+   * Encodes one RGB24 frame (the size set by setUawSize) and returns its record (u32 length + payload).
    * The frame buffer is not kept.
    */
   addFrame(cur: Uint8Array): Uint8Array {
@@ -476,7 +492,7 @@ export class UawEncoder {
 const encPx = new Float64Array(48);
 const encPal = new Int32Array(12);
 const encIdx = new Uint8Array(16);
-const shiftCols0 = new Float64Array(W);
-const shiftCols1 = new Float64Array(W);
-const shiftRows0 = new Float64Array(H);
-const shiftRows1 = new Float64Array(H);
+let shiftCols0 = new Float64Array(W);
+let shiftCols1 = new Float64Array(W);
+let shiftRows0 = new Float64Array(H);
+let shiftRows1 = new Float64Array(H);

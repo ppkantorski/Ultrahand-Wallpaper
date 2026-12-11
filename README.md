@@ -1,4 +1,4 @@
-# ☆ Ultrahand Wallpaper
+# Ultrahand Wallpaper
 
 [![platform](https://img.shields.io/badge/platform-web-3b82f6)](https://ppkantorski.github.io/Ultrahand-Wallpaper/)
 [![PWA](https://img.shields.io/badge/PWA-installable-22ff66)](https://ppkantorski.github.io/Ultrahand-Wallpaper/)
@@ -23,6 +23,7 @@ A wallpaper designer for [Ultrahand Overlay](https://github.com/ppkantorski/Ultr
 - **Background control**: transparent, or any solid color
 - **Overlay preview**: show the Ultrahand menu over your wallpaper to see how it will look on the console
 - **RGBA8888 / RGBA4444 preview**: the preview is full color by default. One click shows it as RGBA4444, which is how wallpapers look on overlay heaps below 8 MB. Exports are always 8-bit
+- **1080p wallpapers (Switch 2 only)**: click **Frame 448 × 720** under the preview to switch exports to 672×1080 (`.rgba`, `.png` and `.uaw`). The same design is rendered 1.5× larger. Only Ultrahand on Switch 2 with HiDPI on shows these pixel for pixel; overlays without HiDPI scale a 672×1080 still down and don't play a 672×1080 `.uaw`. Switch 1 can't use them. A 672×1080 `.rgba` or `.uaw` can be loaded back in too
 - **Export `.rgba`, `.png`, or `.uaw`**: for a video, `.rgba` and `.png` save the frame on screen
 - **Undo/redo**: `⌘Z` / `⌘⇧Z`
 - **Installable PWA**: works offline after the first visit
@@ -64,7 +65,7 @@ Opening an existing `.uaw` lets you trim or adjust it and export it again. That 
 | Field | Value |
 |---|---|
 | Encoding | RGBA8888 (4 bytes per pixel, no header) |
-| Dimensions | 448 × 720 px (portrait) |
+| Dimensions | 448 × 720 px (portrait); 672 × 1080 px for Switch 2 1080p (HiDPI) |
 | File size | 1,290,240 bytes (~1.23 MB), always |
 | Location | `/config/ultrahand/wallpapers/<name>.rgba` |
 

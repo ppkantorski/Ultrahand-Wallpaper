@@ -2,10 +2,11 @@
 // encodes the result as an Ultrahand animated wallpaper (.uaw).
 import {
   type Adjustments,
+  type OutputSize,
   type Transform,
-  FRAME_H,
-  FRAME_W,
+  outputDims,
   renderToCanvas,
+  scaleTransform,
 } from "./imageProcessing";
 import { type VideoMedia, seekVideo, seekVideoFrame } from "./media";
 import { type UawStats, fpsToFraction } from "./uaw";
@@ -21,6 +22,8 @@ export type UawExportOptions = {
   fps: number;
   /** Encoder tolerance, see UawEncoder (lower = better / larger). */
   quality: number;
+  /** "1080": a 672 x 1080 .uaw for Switch 2 (HiDPI); default 448 x 720. */
+  size?: OutputSize;
   onProgress?: (done: number, total: number, stats: UawStats) => void;
   signal?: AbortSignal;
 };
@@ -59,6 +62,8 @@ export async function exportUaw(opts: UawExportOptions): Promise<UawExportResult
   const [fpsNum, fpsDen] = fpsToFraction(fps);
   const rate = fpsNum / fpsDen;
 
+  const { w: FRAME_W, h: FRAME_H, k } = outputDims(opts.size ?? "720");
+  const transform = scaleTransform(opts.transform, k);
   const canvas = document.createElement("canvas");
   canvas.width = FRAME_W;
   canvas.height = FRAME_H;
@@ -81,7 +86,7 @@ export async function exportUaw(opts: UawExportOptions): Promise<UawExportResult
   video.pause();
   const parts: ArrayBuffer[] = [];
   try {
-    worker.postMessage({ type: "init", quality: opts.quality });
+    worker.postMessage({ type: "init", quality: opts.quality, width: FRAME_W, height: FRAME_H });
     let stats: UawStats | null = null;
     // Sample times: output frame i shows the source frame on screen at start + i / rate.
     // The start is snapped to a source frame, and every time is nudged a little way into
@@ -116,7 +121,7 @@ export async function exportUaw(opts: UawExportOptions): Promise<UawExportResult
         i--;
         continue;
       }
-      renderToCanvas(ctx, media.source, media.width, media.height, opts.transform, opts.adjustments, {
+      renderToCanvas(ctx, media.source, media.width, media.height, transform, opts.adjustments, {
         quality: "export",
         background: opts.background,
       });

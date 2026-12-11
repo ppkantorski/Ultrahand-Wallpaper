@@ -41,6 +41,19 @@ export type Transform = {
 export const FRAME_W = 448;
 export const FRAME_H = 720;
 
+/**
+ * Output frame sizes. The editor always works in the 448 x 720 frame; a 1080p export
+ * (672 x 1080, Switch 2 with HiDPI only) renders the same design 1.5x larger.
+ */
+export type OutputSize = "720" | "1080";
+export function outputDims(size: OutputSize): { w: number; h: number; k: number } {
+  return size === "1080" ? { w: 672, h: 1080, k: 1.5 } : { w: FRAME_W, h: FRAME_H, k: 1 };
+}
+/** The transform for a frame k times the editor's (offsets are in frame pixels). */
+export function scaleTransform(t: Transform, k: number): Transform {
+  return k === 1 ? t : { ...t, offsetX: t.offsetX * k, offsetY: t.offsetY * k };
+}
+
 function clamp(v: number, lo = 0, hi = 255) {
   return v < lo ? lo : v > hi ? hi : v;
 }
@@ -313,7 +326,7 @@ export function isDefaultAdjustments(adj: Adjustments) {
 export type PreviewDepth = "8888" | "4444";
 
 /**
- * Draws the source (an image, or a video's current frame) into the 448 x 720 frame
+ * Draws the source (an image, or a video's current frame) into the canvas's frame
  * with the transform and adjustments applied. `srcW` / `srcH` are the source's own
  * pixel size (naturalWidth / videoWidth ...).
  */

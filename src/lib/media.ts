@@ -387,13 +387,13 @@ export async function loadGif(file: File): Promise<VideoMedia | null> {
 export async function loadUaw(file: File): Promise<VideoMedia> {
   const dec = new UawDecoder(new Uint8Array(await file.arrayBuffer()));
   const ends = Array.from({ length: dec.frames }, (_, i) => (i + 1) / dec.fps);
-  const player = new FramePlayer(448, 720, dec.rgba, ends, (i) => dec.seek(i));
+  const player = new FramePlayer(dec.width, dec.height, dec.rgba, ends, (i) => dec.seek(i));
   return {
     kind: "video",
     el: player,
     source: player.canvas,
-    width: 448,
-    height: 720,
+    width: dec.width,
+    height: dec.height,
     duration: dec.frames / dec.fps,
     fps: Math.round(dec.fps * 100) / 100,
     format: "uaw",

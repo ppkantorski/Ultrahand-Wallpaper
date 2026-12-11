@@ -2,18 +2,21 @@
 // overlay's player and extra/uaw_decode.py. No DOM use (also runs under Node, see
 // test/uaw-decode-test.ts). The format is described at the top of uaw.ts.
 
-const W = 448;
-const H = 720;
-const BW = W / 4;
-const NBLK = BW * (H / 4);
-const BITMAP_BYTES = (NBLK + 7) >> 3;
+// Picture sizes: 448x720, or 672x1080 (Switch 2 HiDPI)
+const SIZES: ReadonlyArray<readonly [number, number]> = [[448, 720], [672, 1080]];
 
 export class UawDecoder {
   readonly frames: number;
   readonly fpsNum: number;
   readonly fpsDen: number;
-  /** The decoded picture, 448 * 720 * 4 (alpha always 255). */
-  readonly rgba = new Uint8ClampedArray(W * H * 4);
+  /** Picture size, from the header. */
+  readonly width: number;
+  readonly height: number;
+  /** The decoded picture, width * height * 4 (alpha always 255). */
+  readonly rgba: Uint8ClampedArray;
+  private readonly bw: number;
+  private readonly nblk: number;
+  private readonly bitmapBytes: number;
   /** Frame currently in `rgba`, or -1 before the first seek. */
   index = -1;
 
@@ -35,9 +38,16 @@ export class UawDecoder {
     if (bytes.length < 32 || String.fromCharCode(...bytes.subarray(0, 4)) !== "UAW1") {
       throw new Error("Not a .uaw file.");
     }
-    if (v.getUint16(4, true) !== W || v.getUint16(6, true) !== H) {
+    const w = v.getUint16(4, true), h = v.getUint16(6, true);
+    if (!SIZES.some(([sw, sh]) => sw === w && sh === h)) {
       throw new Error("Unexpected .uaw picture size.");
     }
+    this.width = w;
+    this.height = h;
+    this.bw = w / 4;
+    this.nblk = this.bw * (h / 4);
+    this.bitmapBytes = (this.nblk + 7) >> 3;
+    this.rgba = new Uint8ClampedArray(w * h * 4);
     this.fpsNum = v.getUint16(8, true);
     this.fpsDen = v.getUint16(10, true);
     const count = v.getUint32(12, true);
@@ -91,6 +101,7 @@ export class UawDecoder {
   private step() {
     const n = ++this.index;
     const b = this.bytes;
+    const NBLK = this.nblk;
     let q = this.offsets[n]!;
     const end = q + this.lengths[n]!;
     const kind = b[q++]!;
@@ -106,7 +117,7 @@ export class UawDecoder {
     if (dx || dy) this.shift(dx, dy);
     if (kind === 2) {
       const bm = q;
-      q += BITMAP_BYTES;
+      q += this.bitmapBytes;
       for (let blk = 0; blk < NBLK && q + 10 <= end; blk++) {
         if (b[bm + (blk >> 3)]! & (1 << (blk & 7))) {
           this.block(blk, q);
@@ -130,6 +141,7 @@ export class UawDecoder {
   private shift(dx: number, dy: number) {
     const src = (this.scratch ??= new Uint8ClampedArray(this.rgba.length));
     src.set(this.rgba);
+    const W = this.width, H = this.height;
     const sx0 = Math.max(0, -dx), sx1 = W - Math.max(0, dx);
     const sy0 = Math.max(0, -dy), sy1 = H - Math.max(0, dy);
     const n = (sx1 - sx0) * 4;
@@ -152,6 +164,7 @@ export class UawDecoder {
       pal[9 + c] = ((c0 + 2 * c1) / 3) | 0;
     }
     let bits = (b[q + 6]! | (b[q + 7]! << 8) | (b[q + 8]! << 16) | (b[q + 9]! << 24)) >>> 0;
+    const W = this.width, BW = this.bw;
     const bx = blk % BW;
     const by = (blk - bx) / BW;
     const out = this.rgba;

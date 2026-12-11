@@ -1,8 +1,8 @@
 // Runs the .uaw encoder off the main thread: frames in, records out, in order.
-import { UawEncoder } from "./uaw";
+import { UawEncoder, setUawSize } from "./uaw";
 
 type InMsg =
-  | { type: "init"; quality: number }
+  | { type: "init"; quality: number; width: number; height: number }
   | { type: "frame"; rgb: ArrayBuffer }
   | { type: "finish"; fpsNum: number; fpsDen: number };
 
@@ -16,6 +16,7 @@ let encoder: UawEncoder | null = null;
 scope.onmessage = (e) => {
   const m = e.data;
   if (m.type === "init") {
+    setUawSize(m.width, m.height);
     encoder = new UawEncoder(m.quality);
   } else if (m.type === "frame") {
     const rec = encoder!.addFrame(new Uint8Array(m.rgb));

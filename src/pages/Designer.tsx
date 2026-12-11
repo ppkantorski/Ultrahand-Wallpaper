@@ -12,10 +12,13 @@ import {
   type Adjustments,
   type PreviewDepth,
   type Transform,
+  type OutputSize,
   DEFAULT_ADJUSTMENTS,
   FRAME_H,
   FRAME_W,
+  outputDims,
   renderToCanvas,
+  scaleTransform,
 } from "@/lib/imageProcessing";
 import { type Media, disposeMedia, isGifFile, isUawFile, isVideoFile, loadGif, loadUaw, loadVideo } from "@/lib/media";
 import { exportUaw, uawFrameCount } from "@/lib/uawExport";
@@ -59,6 +62,10 @@ export function Designer() {
   const [exporting, setExporting] = useState<null | "rgba" | "png" | "uaw">(null);
   // Preview colour depth: as stored (default), or as RGBA4444 output looks.
   const [previewDepth, setPreviewDepth] = useState<PreviewDepth>("8888");
+  // Export size: 448 x 720 (every console), or 672 x 1080 (Switch 2 with HiDPI only). The
+  // editor stays in the 448 x 720 frame; a 1080p export renders the same design 1.5x larger.
+  const [outputSize, setOutputSize] = useState<OutputSize>("720");
+  const outDims = outputDims(outputSize);
 
   // Video only: the part to use, its frame rate and quality; and playback state.
   const [videoSettings, setVideoSettings] = useState<VideoSettings>({ start: 0, end: 0, fps: 30, quality: 10 });
@@ -183,14 +190,17 @@ export function Designer() {
 
       if (isRgba) {
         // Raw RGBA8888 — Ultrahand wallpaper format. The format has no
-        // header, so we can't infer dimensions from the file itself; the
-        // byte count must match exactly FRAME_W × FRAME_H × 4. Anything
-        // else gets rejected to avoid loading garbage.
-        const expectedBytes = FRAME_W * FRAME_H * 4;
+        // header, so the size comes from the byte count: 448 × 720 × 4, or
+        // 672 × 1080 × 4 (a Switch 2 1080p wallpaper). Anything else gets
+        // rejected to avoid loading garbage.
+        const hd = outputDims("1080");
+        const rgbaW = file.size === hd.w * hd.h * 4 ? hd.w : FRAME_W;
+        const rgbaH = rgbaW === hd.w ? hd.h : FRAME_H;
+        const expectedBytes = rgbaW * rgbaH * 4;
         if (file.size !== expectedBytes) {
           toast({
             title: "Invalid .rgba file",
-            description: `Expected ${expectedBytes.toLocaleString()} bytes (${FRAME_W} × ${FRAME_H} RGBA8888), got ${file.size.toLocaleString()}.`,
+            description: `Expected ${(FRAME_W * FRAME_H * 4).toLocaleString()} bytes (${FRAME_W} × ${FRAME_H} RGBA8888) or ${(hd.w * hd.h * 4).toLocaleString()} (${hd.w} × ${hd.h}, Switch 2), got ${file.size.toLocaleString()}.`,
             variant: "destructive",
           });
           return;
@@ -200,10 +210,10 @@ export function Designer() {
           .then((buf) => {
             // ImageData wants a Uint8ClampedArray of length width*height*4.
             const data = new Uint8ClampedArray(buf);
-            const imageData = new ImageData(data, FRAME_W, FRAME_H);
+            const imageData = new ImageData(data, rgbaW, rgbaH);
             const canvas = document.createElement("canvas");
-            canvas.width = FRAME_W;
-            canvas.height = FRAME_H;
+            canvas.width = rgbaW;
+            canvas.height = rgbaH;
             const ctx = canvas.getContext("2d");
             if (!ctx) {
               toast({
@@ -305,17 +315,17 @@ export function Designer() {
   const renderExportCanvas = useCallback(() => {
     if (!media) throw new Error("Nothing loaded");
     const canvas = document.createElement("canvas");
-    canvas.width = FRAME_W;
-    canvas.height = FRAME_H;
+    canvas.width = outDims.w;
+    canvas.height = outDims.h;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) throw new Error("2D context unavailable");
     // (a video exports the frame on screen)
-    renderToCanvas(ctx, media.source, media.width, media.height, transform, adjustments, {
+    renderToCanvas(ctx, media.source, media.width, media.height, scaleTransform(transform, outDims.k), adjustments, {
       quality: "export",
       background,
     });
     return { canvas, ctx };
-  }, [media, transform, adjustments, background]);
+  }, [media, transform, adjustments, background, outDims]);
 
   const triggerDownload = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
@@ -339,14 +349,14 @@ export function Designer() {
     setExporting("rgba");
     try {
       const { ctx } = renderExportCanvas();
-      const imageData = ctx.getImageData(0, 0, FRAME_W, FRAME_H);
+      const imageData = ctx.getImageData(0, 0, outDims.w, outDims.h);
       const blob = new Blob([imageData.data.buffer], {
         type: "application/octet-stream",
       });
       triggerDownload(blob, `${safeName}.rgba`);
       toast({
         title: "Wallpaper exported",
-        description: `${safeName}.rgba · 448 × 720 raw RGBA8888 (${imageData.data.byteLength.toLocaleString()} bytes)`,
+        description: `${safeName}.rgba · ${outDims.w} × ${outDims.h} raw RGBA8888 (${imageData.data.byteLength.toLocaleString()} bytes)${outputSize === "1080" ? " · Switch 2 only" : ""}`,
       });
     } catch (err) {
       toast({
@@ -357,7 +367,7 @@ export function Designer() {
     } finally {
       setExporting(null);
     }
-  }, [media, renderExportCanvas, safeName, toast]);
+  }, [media, renderExportCanvas, safeName, toast, outDims, outputSize]);
 
   const handleExportPng = useCallback(async () => {
     if (!media) return;
@@ -371,7 +381,7 @@ export function Designer() {
       triggerDownload(blob, `${safeName}.png`);
       toast({
         title: "Wallpaper exported",
-        description: `${safeName}.png · 448 × 720 RGBA PNG`,
+        description: `${safeName}.png · ${outDims.w} × ${outDims.h} RGBA PNG${outputSize === "1080" ? " · Switch 2 only" : ""}`,
       });
     } catch (err) {
       toast({
@@ -382,7 +392,7 @@ export function Designer() {
     } finally {
       setExporting(null);
     }
-  }, [media, renderExportCanvas, safeName, toast]);
+  }, [media, renderExportCanvas, safeName, toast, outDims, outputSize]);
 
   // ==== Video: animated wallpaper (.uaw) export ====
   const videoFrames = video ? uawFrameCount(videoSettings.start, videoSettings.end, videoSettings.fps) : 0;
@@ -404,6 +414,7 @@ export function Designer() {
         end,
         fps,
         quality,
+        size: outputSize,
         signal: abort.signal,
         onProgress: (done, total, st) => setExportProgress({ done, total, bytes: st.bytes }),
       });
@@ -411,7 +422,7 @@ export function Designer() {
       const seconds = stats.frames / (fpsNum / fpsDen);
       toast({
         title: "Animated wallpaper exported",
-        description: `${safeName}.uaw · ${stats.frames} frames at ${+(fpsNum / fpsDen).toFixed(2)} fps · ${formatBytes(blob.size)} (${(blob.size / 1e6 / seconds).toFixed(2)} MB/s while playing)`,
+        description: `${safeName}.uaw · ${outputSize === "1080" ? "672 × 1080 (Switch 2 only) · " : ""}${stats.frames} frames at ${+(fpsNum / fpsDen).toFixed(2)} fps · ${formatBytes(blob.size)} (${(blob.size / 1e6 / seconds).toFixed(2)} MB/s while playing)`,
       });
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
@@ -422,7 +433,7 @@ export function Designer() {
       setExportProgress(null);
       setExporting(null);
     }
-  }, [video, transform, adjustments, background, safeName, toast]);
+  }, [video, transform, adjustments, background, safeName, toast, outputSize]);
 
   // ==== Video: playback (looping the chosen range) ====
   useEffect(() => {
@@ -926,7 +937,36 @@ export function Designer() {
 
             {/* Below-canvas info row */}
             <div className="flex items-center gap-3 text-[11px] text-muted-foreground tabular-nums">
-              <span>Frame 448 × 720</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const next: OutputSize = outputSize === "720" ? "1080" : "720";
+                  setOutputSize(next);
+                  if (next === "1080") {
+                    toast({
+                      title: "1080p wallpaper: Switch 2 only",
+                      description:
+                        "Exports are 672 × 1080. Only Ultrahand on Switch 2 with HiDPI on shows them pixel for pixel (overlays without HiDPI scale stills down; animated ones don't play there). Switch 1 can't use them: export at 448 × 720 for it.",
+                    });
+                  }
+                }}
+                disabled={exporting !== null}
+                title={
+                  outputSize === "720"
+                    ? "Exporting 448 × 720 (Switch 1 and Switch 2). Click for 1080p (672 × 1080, Switch 2 only)."
+                    : "Exporting 672 × 1080: Switch 2 only (Ultrahand with HiDPI on). Click for 448 × 720."
+                }
+                data-testid="toggle-output-size"
+                data-output-size={outputSize}
+                data-preserve-selection
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors ${
+                  outputSize === "1080"
+                    ? "text-[#ffb020] bg-[#ffb020]/10 hover:bg-[#ffb020]/20"
+                    : "text-muted-foreground hover:text-foreground hover:bg-white/5"
+                }`}
+              >
+                {outputSize === "1080" ? "Frame 672 × 1080 · Switch 2 only" : "Frame 448 × 720"}
+              </button>
               {dimensionLabel && (
                 <>
                   <span className="opacity-40">•</span>
